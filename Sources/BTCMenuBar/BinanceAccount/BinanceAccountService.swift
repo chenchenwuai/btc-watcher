@@ -2,8 +2,9 @@ import CryptoKit
 import Foundation
 
 struct BinanceOpenOrder: Decodable {
+    let symbol: String
     let side: String
-    let price: String
+    let price: String?
     let positionSide: String?
     let closePosition: Bool?
     let type: String?
@@ -66,12 +67,42 @@ struct BinanceFuturesPosition: Decodable {
     }
 }
 
+struct BinanceAccountSnapshot {
+    let positions: Result<[BinanceFuturesPosition], Error>
+    let spotOrders: Result<[BinanceOpenOrder], Error>
+    let futuresOrders: Result<[BinanceOpenOrder], Error>
+    let conditionalOrders: Result<[BinanceOpenOrder], Error>
+}
+
 final class BinanceAccountService: NSObject, URLSessionTaskDelegate {
     enum Failure: Error {
         case invalidRequest
         case invalidResponse
+        case rateLimited(until: Date)
         case rejected(httpStatus: Int, code: Int?)
     }
+
+    private actor RateLimits {
+        private var deadlines: [String: Date] = [:]
+
+        func check(host: String) throws {
+            if let deadline = deadlines[host], deadline > .now {
+                throw Failure.rateLimited(until: deadline)
+            }
+            deadlines[host] = nil
+        }
+
+        func record(host: String, retryAfter: String?, status: Int) -> Failure {
+            let seconds = retryAfter.flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
+            let fallback = status == 418 ? 120 : 60
+            let deadline = Date().addingTimeInterval(TimeInterval(seconds ?? fallback))
+            let next = max(deadlines[host] ?? deadline, deadline)
+            deadlines[host] = next
+            return .rateLimited(until: next)
+        }
+    }
+
+    private static let rateLimits = RateLimits()
 
     private struct APIError: Decodable {
         let code: Int
@@ -86,7 +117,7 @@ final class BinanceAccountService: NSObject, URLSessionTaskDelegate {
         var host: String { self == .spot ? "api.binance.com" : "fapi.binance.com" }
     }
 
-    func openOrders(symbol: String, futures: Bool, apiKey: String, secretKey: Data,
+    func openOrders(futures: Bool, apiKey: String, secretKey: Data,
                     configuration: URLSessionConfiguration) async throws -> [BinanceOpenOrder] {
         let session = makeSession(configuration)
         defer { session.finishTasksAndInvalidate() }
@@ -94,11 +125,11 @@ final class BinanceAccountService: NSObject, URLSessionTaskDelegate {
         let key = SymmetricKey(data: secretKey)
         let response = [BinanceOpenOrder].self
         if futures {
-            async let regular = fetch(response, from: .futures, symbol: symbol, apiKey: apiKey, key: key, session: session)
-            async let conditional = fetch(response, from: .futuresAlgo, symbol: symbol, apiKey: apiKey, key: key, session: session)
+            async let regular = fetch(response, from: .futures, apiKey: apiKey, key: key, session: session)
+            async let conditional = fetch(response, from: .futuresAlgo, apiKey: apiKey, key: key, session: session)
             return try await regular + conditional
         }
-        return try await fetch(response, from: .spot, symbol: symbol, apiKey: apiKey, key: key, session: session)
+        return try await fetch(response, from: .spot, apiKey: apiKey, key: key, session: session)
     }
 
     func futuresPositions(apiKey: String, secretKey: Data,
@@ -106,9 +137,32 @@ final class BinanceAccountService: NSObject, URLSessionTaskDelegate {
         let session = makeSession(configuration)
         defer { session.finishTasksAndInvalidate() }
 
+        return try await fetchPositions(apiKey: apiKey, key: SymmetricKey(data: secretKey), session: session)
+    }
+
+    func accountSnapshot(apiKey: String, secretKey: Data,
+                         configuration: URLSessionConfiguration) async -> BinanceAccountSnapshot {
+        let session = makeSession(configuration)
+        defer { session.finishTasksAndInvalidate() }
+
+        let key = SymmetricKey(data: secretKey)
+        let orders = [BinanceOpenOrder].self
+        async let positions = result { try await self.fetchPositions(apiKey: apiKey, key: key, session: session) }
+        async let spot = result { try await self.fetch(orders, from: .spot, apiKey: apiKey, key: key, session: session) }
+        async let futures = result { try await self.fetch(orders, from: .futures, apiKey: apiKey, key: key, session: session) }
+        async let conditional = result { try await self.fetch(orders, from: .futuresAlgo, apiKey: apiKey, key: key, session: session) }
+        return await BinanceAccountSnapshot(positions: positions, spotOrders: spot, futuresOrders: futures, conditionalOrders: conditional)
+    }
+
+    private func fetchPositions(apiKey: String, key: SymmetricKey, session: URLSession) async throws -> [BinanceFuturesPosition] {
         let positions = try await fetch([BinanceFuturesPosition].self, from: .futuresPositions,
-                                        apiKey: apiKey, key: SymmetricKey(data: secretKey), session: session)
+                                        apiKey: apiKey, key: key, session: session)
         return positions.filter { $0.amount != 0 }
+    }
+
+    private func result<Value>(_ operation: () async throws -> Value) async -> Result<Value, Error> {
+        do { return .success(try await operation()) }
+        catch { return .failure(error) }
     }
 
     private func makeSession(_ configuration: URLSessionConfiguration) -> URLSession {
@@ -118,16 +172,17 @@ final class BinanceAccountService: NSObject, URLSessionTaskDelegate {
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
-    private func fetch<Response: Decodable>(_ type: Response.Type, from endpoint: Endpoint, symbol: String? = nil,
+    private func fetch<Response: Decodable>(_ type: Response.Type, from endpoint: Endpoint,
                                             apiKey: String, key: SymmetricKey, session: URLSession) async throws -> Response {
+        try await Self.rateLimits.check(host: endpoint.host)
+        try Task.checkCancellation()
         var components = URLComponents()
         components.scheme = "https"
         components.host = endpoint.host
         components.path = endpoint.rawValue
-        var queryItems: [URLQueryItem] = []
-        if let symbol { queryItems.append(URLQueryItem(name: "symbol", value: symbol)) }
-        queryItems.append(URLQueryItem(name: "timestamp", value: String(Int64(Date().timeIntervalSince1970 * 1000))))
-        components.queryItems = queryItems
+        components.queryItems = [
+            URLQueryItem(name: "timestamp", value: String(Int64(Date().timeIntervalSince1970 * 1000)))
+        ]
         guard let query = components.percentEncodedQuery else { throw Failure.invalidRequest }
         let signature = HMAC<SHA256>.authenticationCode(for: Data(query.utf8), using: key)
             .map { String(format: "%02x", $0) }.joined()
@@ -138,6 +193,11 @@ final class BinanceAccountService: NSObject, URLSessionTaskDelegate {
         request.setValue(apiKey, forHTTPHeaderField: "X-MBX-APIKEY")
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw Failure.invalidResponse }
+        if response.statusCode == 429 || response.statusCode == 418 {
+            throw await Self.rateLimits.record(
+                host: endpoint.host, retryAfter: response.value(forHTTPHeaderField: "Retry-After"), status: response.statusCode
+            )
+        }
         let decoder = JSONDecoder()
         guard (200..<300).contains(response.statusCode) else {
             let code = (try? decoder.decode(APIError.self, from: data))?.code

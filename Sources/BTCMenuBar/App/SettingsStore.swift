@@ -12,8 +12,13 @@ extension AppDelegate {
         }
 
         showMenuBarPrice = UserDefaults.standard.object(forKey: "showMenuBarPrice") as? Bool ?? true
-        priceTrendPeriod = UserDefaults.standard.string(forKey: "priceTrendPeriod").flatMap(PriceTrendPeriod.init(rawValue:))
-            ?? (UserDefaults.standard.bool(forKey: "showMenuBarTrend") ? .live : .off)
+        let savedTrendPeriod = UserDefaults.standard.string(forKey: "priceTrendPeriod")
+        let trendPeriod = savedTrendPeriod.flatMap(PriceTrendPeriod.init(rawValue:))
+        priceTrendPeriod = trendPeriod ?? .live
+        // Older versions stored visibility as the "off" period or as a standalone toggle.
+        let legacyTrendEnabled = savedTrendPeriod != "off" &&
+            (trendPeriod != nil || UserDefaults.standard.bool(forKey: "showMenuBarTrend"))
+        showMenuBarPriceTrend = UserDefaults.standard.object(forKey: "showMenuBarPriceTrend") as? Bool ?? legacyTrendEnabled
         showMenuBarChange = UserDefaults.standard.object(forKey: "showMenuBarChange") as? Bool ?? true
         showMenuBarPnl = UserDefaults.standard.object(forKey: "showMenuBarPnl") as? Bool ?? true
         showMenuBarRoi = UserDefaults.standard.object(forKey: "showMenuBarRoi") as? Bool ?? true
@@ -92,6 +97,7 @@ extension AppDelegate {
 
     func saveMenuBarDisplaySettings() {
         UserDefaults.standard.set(showMenuBarPrice, forKey: "showMenuBarPrice")
+        UserDefaults.standard.set(showMenuBarPriceTrend, forKey: "showMenuBarPriceTrend")
         UserDefaults.standard.set(priceTrendPeriod.rawValue, forKey: "priceTrendPeriod")
         UserDefaults.standard.set(showMenuBarChange, forKey: "showMenuBarChange")
         UserDefaults.standard.set(showMenuBarPnl, forKey: "showMenuBarPnl")

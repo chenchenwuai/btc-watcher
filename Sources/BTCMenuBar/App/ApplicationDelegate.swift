@@ -9,6 +9,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 #endif
     var statusItem: NSStatusItem!
     var quotePanel: QuotePanel?
+    var coinActionsPanel: CoinActionsPanel?
+    var binanceAccountPanel: BinanceAccountPanel?
     var settingsWindow: SettingsWindow?
     var timer: Timer?
     var currentSymbol: String = "BTCUSDT"
@@ -38,11 +40,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var binancePositionSyncTask: Task<Void, Never>?
     var binancePositions: [BinanceFuturesPosition] = []
     var binancePositionSyncError: Error?
-    var hasSyncedBinancePositions = false
     var useAllSpotPrices = false
     var watchlistRefreshFailed = false
     var showMenuBarPrice: Bool = true
-    var priceTrendPeriod: PriceTrendPeriod = .off
+    var showMenuBarPriceTrend = false
+    var priceTrendPeriod: PriceTrendPeriod = .live
     var showMenuBarChange: Bool = true
     var showMenuBarPnl: Bool = true
     var showMenuBarRoi: Bool = true

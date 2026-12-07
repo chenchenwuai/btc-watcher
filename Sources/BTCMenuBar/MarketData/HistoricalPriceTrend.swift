@@ -1,7 +1,6 @@
 import Cocoa
 
 enum PriceTrendPeriod: String, CaseIterable {
-    case off
     case live
     case fifteenMinutes = "15m"
     case oneHour = "1h"
@@ -9,7 +8,7 @@ enum PriceTrendPeriod: String, CaseIterable {
 
     var klineInterval: String? {
         switch self {
-        case .off, .live: return nil
+        case .live: return nil
         case .fifteenMinutes, .oneHour, .fourHours: return rawValue
         }
     }
@@ -61,7 +60,7 @@ struct HistoricalPriceTrend {
 
 extension AppDelegate {
     var historicalTrendSelection: HistoricalPriceTrend.Selection? {
-        guard let interval = priceTrendPeriod.klineInterval else { return nil }
+        guard showMenuBarPriceTrend, let interval = priceTrendPeriod.klineInterval else { return nil }
         return .init(symbol: currentSymbol, isFutures: isFuturesMode, interval: interval)
     }
 

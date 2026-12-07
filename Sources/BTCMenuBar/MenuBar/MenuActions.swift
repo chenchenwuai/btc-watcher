@@ -84,8 +84,8 @@ extension AppDelegate {
     }
 
     @objc func switchCoin(_ sender: NSMenuItem) {
-        guard let symbol = sender.representedObject as? String else { return }
-        updateSelectedSymbol(symbol)
+        guard let coin = sender.representedObject as? CoinSymbol else { return }
+        updateSelectedSymbol(coin.symbol)
     }
 
     @objc func setInterval1s() {
@@ -118,17 +118,24 @@ extension AppDelegate {
         setupMenu()
     }
 
+    func setMenuBarPriceTrend(_ isEnabled: Bool) {
+        guard showMenuBarPriceTrend != isEnabled else { return }
+        showMenuBarPriceTrend = isEnabled
+        applyPriceTrendSettings()
+    }
+
     func selectPriceTrendPeriod(_ period: PriceTrendPeriod) {
         guard priceTrendPeriod != period else { return }
         priceTrendPeriod = period
-        if period == .off {
-            priceTrendHistory = PriceTrendHistory()
-        }
+        applyPriceTrendSettings()
+    }
+
+    private func applyPriceTrendSettings() {
         saveMenuBarDisplaySettings()
         refreshHistoricalTrendIfNeeded()
         refreshStatusTitleFromCache()
         setupMenu()
-        if period == .live {
+        if showMenuBarPriceTrend && priceTrendPeriod == .live {
             updatePrice()
         }
     }
@@ -179,8 +186,9 @@ extension AppDelegate {
         updatePrice()
     }
 
-    @objc func deleteCoin(_ sender: NSMenuItem) {
-        guard let symbol = sender.representedObject as? String else { return }
+    func deleteCoin(_ symbol: String) {
+        guard !defaultSymbols.contains(where: { $0.1 == symbol }),
+              symbols.contains(where: { $0.1 == symbol }) else { return }
         let isDeletingCurrentSymbol = symbol == currentSymbol
 
         if isDeletingCurrentSymbol {

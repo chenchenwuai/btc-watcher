@@ -2,6 +2,7 @@ import Cocoa
 
 extension AppDelegate {
     func priceTrendImage(for symbol: String, hasLatestPrice: Bool) -> NSImage? {
+        guard showMenuBarPriceTrend else { return nil }
         let points: [(time: TimeInterval, price: Double)]
         let description: String
         if priceTrendPeriod == .live {

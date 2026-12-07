@@ -15,7 +15,6 @@ extension AppDelegate {
         binancePositionSyncTask = nil
         binancePositions = []
         binancePositionSyncError = nil
-        hasSyncedBinancePositions = false
         refreshStatusTitleFromCache()
         guard usesBinancePositions else { return }
 
@@ -37,9 +36,10 @@ extension AppDelegate {
                         try Task.checkCancellation()
                         self?.binancePositions = positions
                         self?.binancePositionSyncError = nil
-                        self?.hasSyncedBinancePositions = true
+                    } catch BinanceAccountService.Failure.rateLimited(let deadline) {
+                        throw BinanceAccountService.Failure.rateLimited(until: deadline)
                     } catch BinanceAccountService.Failure.rejected(let status, let code)
-                        where status == 401 || status == 418 || status == 429 || code == -2014 || code == -2015 {
+                        where status == 401 || code == -2014 || code == -2015 {
                         // Pause automatic requests until the user can correct access or retry later.
                         throw BinanceAccountService.Failure.rejected(httpStatus: status, code: code)
                     } catch {
@@ -55,25 +55,6 @@ extension AppDelegate {
                 self?.refreshStatusTitleFromCache()
             }
         }
-    }
-
-    @objc func showBinancePositions() {
-        guard usesBinancePositions else { return }
-        let positions = binancePositions.sorted { ($0.symbol, $0.positionSide) < ($1.symbol, $1.positionSide) }
-        let message: String
-        if let error = binancePositionSyncError {
-            let reason = binanceErrorMessage(error, requestError: "binancePositionsError")
-            message = positions.isEmpty ? reason : "\(reason)\n\(localized("binanceStalePositions"))"
-        } else if hasSyncedBinancePositions {
-            message = positions.isEmpty ? localized("binanceEmptyPositions") : "\(localized("futuresMode")) · \(positions.count)"
-        } else {
-            message = localized("binanceLoadingPositions")
-        }
-
-        let retry = binancePositionSyncTask == nil && binancePositionSyncError != nil
-        let response = showBinanceList(title: localized("binancePositions"), message: message,
-                                       rows: positions.map(binancePositionDescription), retry: retry)
-        if response == .alertSecondButtonReturn { restartBinancePositionSync() }
     }
 
     func binancePositionDetails(for symbol: String) -> [String] {
@@ -96,14 +77,5 @@ extension AppDelegate {
             if roi.isFinite { details.append("ROI \(formatSignedAmount(roi, suffix: "%"))") }
         }
         return details
-    }
-
-    private func binancePositionDescription(_ position: BinanceFuturesPosition) -> String {
-        let direction = localized(position.isShort ? "shortPosition" : "longPosition")
-        let entry = "\(localized("binanceEntryPrice")) \(formatPrice(position.entryPrice))"
-        let mark = "\(localized("binanceMarkPrice")) \(formatPrice(position.markPrice))"
-        let quantity = "\(localized("quantity")) \(position.quantity)"
-        let pnl = "\(localized("showPnl")) \(formatSignedAmount(position.unrealizedPnl, suffix: " \(position.marginAsset)"))"
-        return "\(position.symbol) · \(direction)\n\(entry) · \(mark)\n\(quantity) · \(pnl)"
     }
 }

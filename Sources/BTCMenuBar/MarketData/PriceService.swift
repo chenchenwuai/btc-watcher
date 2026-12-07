@@ -83,7 +83,7 @@ extension AppDelegate {
                         prices[ticker.symbol] = ticker.value
                     }
                     self.latestPrices = prices
-                    if self.priceTrendPeriod != .off {
+                    if self.showMenuBarPriceTrend {
                         self.priceTrendHistory.record(prices, isFutures: self.isFuturesMode)
                     } else if let price = prices[self.currentSymbol] {
                         self.priceTrendHistory.record([self.currentSymbol: price], isFutures: self.isFuturesMode)

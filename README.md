@@ -61,18 +61,17 @@ The script will:
 
 ### Basic Operations
 - Click the menu bar icon to view all watched prices. The menu marks cached prices as stale when refresh fails.
-- Open a coin's submenu and choose **Show in Menu Bar** to pin its price.
+- Click a coin in the watchlist to switch the menu bar to its price. In futures mode, **Coin Actions** appears when manual position tracking or custom watchlist removal is available.
+- Open **Binance Account** to load open spot and USDⓈ-M futures orders, including conditional orders, and open USDⓈ-M futures positions across all trading pairs. Use **Refresh** to request the latest data.
 - Open **Settings → Help → Check for Updates…** to check for a new version. Release builds can install it in-app, and standard local builds link to the download page. Install the first release that supports in-app installation manually.
 - Use `⌘Q` to quit
 
 ### Customization
-- Update Intervals: Choose between 1, 2, or 5 seconds
-- Trading Mode: Switch between Spot and Futures
-- API Endpoints: Auto or manual selection
+- **Settings → Quotes** groups the price source (Spot or Futures), API endpoint (automatic or manual), and update interval (1, 2, or 5 seconds).
 - Proxy Settings: Configure SOCKS5 proxy (default port 7890 for ClashX)
-- Position Tracking: Choose **Edit Position…** in a coin's submenu to set the entry price, direction, margin or quantity, and leverage and preview the notional value. Leave the amount blank to track change against the entry price alone.
+- Manual Position Tracking: In futures mode with Binance position sync off, open **Coin Actions**, choose the coin, then select **Edit Position…** to set the entry price, direction, margin or quantity, and leverage and preview the notional value. Leave the amount blank to track change against the entry price alone.
 - Menu Bar Display: Toggle price, entry change, unrealized PnL, and ROI fields
-- Price Trend: In **Settings → Menu Bar**, choose **Live 5m**, **15m**, **1h**, or **4h**. The historical options plot the last 30 Binance candles for the selected pair, with the current quote updating the open candle.
+- Price Trend: In **Settings → Menu Bar**, use the **Price Trend** switch to show or hide the chart. Choose **Live 5m**, **15m**, **1h**, or **4h**. The app remembers your period when the chart is hidden. The historical options plot the last 30 Binance candles for the selected pair, with the current quote updating the open candle.
 - Language: Switch between English and Chinese
 - Custom Pairs: Add your own trading pairs
 

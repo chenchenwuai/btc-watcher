@@ -1,9 +1,7 @@
 import Cocoa
 
 extension AppDelegate {
-    @objc func editPosition(_ sender: NSMenuItem) {
-        guard let symbol = sender.representedObject as? String else { return }
-
+    func editPosition(for symbol: String) {
         let alert = NSAlert()
         alert.messageText = localized("editPosition")
         alert.informativeText = symbol
@@ -38,8 +36,7 @@ extension AppDelegate {
         refreshStatusTitleFromCache()
     }
 
-    @objc func clearBasePrice(_ sender: NSMenuItem) {
-        guard let symbol = sender.representedObject as? String else { return }
+    func clearBasePrice(for symbol: String) {
         basePrices.removeValue(forKey: symbol)
         positionDirections.removeValue(forKey: symbol)
         positionInputModes.removeValue(forKey: symbol)

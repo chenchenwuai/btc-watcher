@@ -125,6 +125,7 @@ private struct SettingsView: View {
 
     private enum Tab: String, CaseIterable {
         case general = "settingsGeneral"
+        case quotes = "settingsQuotes"
         case menuBar = "settingsMenuBar"
         case network = "settingsNetwork"
         case account = "settingsAccount"
@@ -153,7 +154,7 @@ private struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 24) {
+            HStack(spacing: 18) {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button {
                         tab = item
@@ -171,7 +172,7 @@ private struct SettingsView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
             .background(Color(red: 0.98, green: 0.98, blue: 0.98))
@@ -182,6 +183,7 @@ private struct SettingsView: View {
                 VStack(spacing: 0) {
                     switch tab {
                     case .general: generalSettings
+                    case .quotes: quoteSettings
                     case .menuBar: menuBarSettings
                     case .network: networkSettings
                     case .account: accountSettings
@@ -208,14 +210,31 @@ private struct SettingsView: View {
                 .horizontalRadioGroupLayout()
                 .labelsHidden()
             }
-            row("tradingMode", inline: true) {
+        }
+    }
+
+    private var quoteSettings: some View {
+        VStack(spacing: 0) {
+            row("priceSource", inline: true) {
                 Picker(selection: binding({ app.isFuturesMode }, set: { app.setTradingMode(isFutures: $0) })) {
                     Text(label("spotMode")).tag(false)
                     Text(label("futuresMode")).tag(true)
-                } label: { Text(label("tradingMode")) }
+                } label: { Text(label("priceSource")) }
                 .pickerStyle(.radioGroup)
                 .horizontalRadioGroupLayout()
                 .labelsHidden()
+            }
+            row("apiEndpoint", inline: true) {
+                Picker(selection: binding({ app.isAutoSwitchApi ? -1 : app.currentApiIndex }, set: { index in
+                    if index == -1 { app.toggleAutoSwitch() } else { app.switchApi(index) }
+                })) {
+                    Text(label("autoSwitch")).tag(-1)
+                    ForEach(app.apiEndpoints.indices, id: \.self) { index in
+                        Text("\(label("api")) \(index + 1)").tag(index)
+                    }
+                } label: { Text(label("apiEndpoint")) }
+                .labelsHidden()
+                .frame(width: 144)
             }
             row("updateInterval", inline: true) {
                 Picker(selection: binding({ Int(app.timer?.timeInterval ?? 2) }, set: { app.setUpdateInterval(Double($0)) })) {
@@ -236,11 +255,17 @@ private struct SettingsView: View {
             row("showPriceTrend") {
                 Picker(selection: binding({ app.priceTrendPeriod }, set: { app.selectPriceTrendPeriod($0) })) {
                     ForEach(PriceTrendPeriod.allCases, id: \.self) { period in
-                        Text(trendLabel(period)).tag(period)
+                        Text(period == .live ? label("priceTrendLive") : period.rawValue).tag(period)
                     }
-                } label: { Text(label("showPriceTrend")) }
+                } label: { Text(label("priceTrendPeriod")) }
                 .labelsHidden()
                 .frame(width: 128)
+                .disabled(!app.showMenuBarPriceTrend)
+
+                Toggle(label("showPriceTrend"), isOn: binding({ app.showMenuBarPriceTrend }, set: { app.setMenuBarPriceTrend($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
             }
             toggle("showChange", isOn: binding({ app.showMenuBarChange }, set: { _ in app.toggleMenuBarChange() }))
             toggle("showPnl", isOn: binding({ app.showMenuBarPnl }, set: { _ in app.toggleMenuBarPnl() }))
@@ -250,18 +275,6 @@ private struct SettingsView: View {
 
     private var networkSettings: some View {
         VStack(spacing: 0) {
-            row("apiEndpoint") {
-                Picker(selection: binding({ app.isAutoSwitchApi ? -1 : app.currentApiIndex }, set: { index in
-                    if index == -1 { app.toggleAutoSwitch() } else { app.switchApi(index) }
-                })) {
-                    Text(label("autoSwitch")).tag(-1)
-                    ForEach(app.apiEndpoints.indices, id: \.self) { index in
-                        Text("\(label("api")) \(index + 1)").tag(index)
-                    }
-                } label: { Text(label("apiEndpoint")) }
-                .labelsHidden()
-                .frame(width: 128)
-            }
             toggle("enableProxy", isOn: binding({ app.isProxyEnabled }, set: { _ in app.toggleProxy() }))
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
@@ -419,14 +432,6 @@ private struct SettingsView: View {
         if !invalidProxyAddress {
             proxyHost = app.proxyHost
             proxyPort = app.proxyPort
-        }
-    }
-
-    private func trendLabel(_ period: PriceTrendPeriod) -> String {
-        switch period {
-        case .off: return label("priceTrendOff")
-        case .live: return label("priceTrendLive")
-        default: return period.rawValue
         }
     }
 
